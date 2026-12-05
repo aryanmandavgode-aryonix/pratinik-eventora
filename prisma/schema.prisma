@@ -1,0 +1,159 @@
+// EVENTORA - Event Management Platform
+// Database schema (Prisma ORM)
+//
+// NOTE: This sandbox provisions a SQLite database engine. The schema is written to be
+// PostgreSQL-ready: switching engines only requires changing `provider = "postgresql"`
+// and updating DATABASE_URL. Enum-style fields (role, statuses) are enforced at the
+// application layer via Zod validation because the SQLite connector does not support
+// native enums. Comments below document the intended enum definitions.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// role: "USER" | "ADMIN"
+model User {
+  id           String   @id @default(cuid())
+  name         String
+  email        String   @unique
+  passwordHash String
+  role         String   @default("USER")
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  sessions    Session[]
+  bookings    Booking[]
+  resetTokens PasswordResetToken[]
+
+  @@index([email])
+  @@index([role])
+  @@map("users")
+}
+
+// Database-backed session store for HTTP-only cookie authentication.
+model Session {
+  id        String   @id @default(cuid())
+  token     String   @unique
+  userId    String
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("sessions")
+}
+
+model PasswordResetToken {
+  id        String    @id @default(cuid())
+  token     String    @unique
+  userId    String
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("password_reset_tokens")
+}
+
+// status (events): "DRAFT" | "PUBLISHED" | "CANCELLED" | "ARCHIVED"
+model Category {
+  id          String   @id @default(cuid())
+  name        String   @unique
+  slug        String   @unique
+  description String?
+  icon        String   @default("Sparkles")
+  color       String   @default("#5425C7")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  events Event[]
+
+  @@map("categories")
+}
+
+// status: "DRAFT" | "PUBLISHED" | "CANCELLED" | "ARCHIVED"
+model Event {
+  id            String   @id @default(cuid())
+  title         String
+  slug          String   @unique
+  description   String
+  categoryId    String
+  organizer     String
+  venue         String
+  city          String
+  date          DateTime
+  endTime       DateTime?
+  price         Float    @default(0)
+  capacity      Int
+  seatsBooked   Int      @default(0)
+  status        String   @default("DRAFT")
+  featured      Boolean  @default(false)
+  coverImage    String
+  tags          String   @default("")
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  category Category @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  bookings Booking[]
+
+  @@index([status, date])
+  @@index([city])
+  @@index([categoryId])
+  @@index([featured])
+  @@index([date])
+  @@map("events")
+}
+
+// status: "CONFIRMED" | "CANCELLED" | "PENDING"
+model Booking {
+  id          String    @id @default(cuid())
+  reference   String    @unique
+  userId      String
+  eventId     String
+  quantity    Int
+  totalPrice  Float
+  status      String    @default("CONFIRMED")
+  cancelledAt DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  event Event @relation(fields: [eventId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([eventId])
+  @@index([status])
+  @@index([createdAt])
+  @@map("bookings")
+}
+
+model NewsletterSubscriber {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  createdAt DateTime @default(now())
+
+  @@map("newsletter_subscribers")
+}
+
+model ContactMessage {
+  id        String   @id @default(cuid())
+  name      String
+  email     String
+  subject   String
+  message   String
+  handled   Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+  @@map("contact_messages")
+}
